@@ -1,0 +1,20 @@
+# python
+__pycache__/
+*.py[codz]
+*.egg-info/
+dist/
+build/
+
+# virtual environments
+.venv
+
+# tools
+.ruff_cache/
+.pytest_cache/
+
+# built vectors; only the rounds picked by eye are tracked
+data/words.json
+data/vectors.npz
+
+# system
+.DS_Store
