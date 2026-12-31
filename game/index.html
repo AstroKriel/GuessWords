@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GuessWords</title>
+<meta name="description" content="Guess the word missing from a Wikipedia sentence, and see how close you are on a map of meaning.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232f55d0'/%3E%3Ccircle cx='16' cy='16' r='11' fill='%236d8df0'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23e8482a' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libertinus+Serif:wght@400;600&family=Source+Sans+3:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10131c);--ink:light-dark(#202122,#eceef4);--soft:light-dark(#54595d,#a9b0c0);--line:light-dark(#d5d8de,#333a4b);--link:light-dark(#2a4fc4,#93adff);--hot:light-dark(#c8371b,#ff8a70);
+--sea:light-dark(#2f55d0,#1c348a);--ring1:light-dark(#4a6fe2,#2947ab);--ring2:light-dark(#6d8df0,#3a5cca)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1120px;margin:auto;padding:14px 16px 40px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font:600 28px/1.05 "Libertinus Serif",Georgia,serif;margin:0}
+#sentence{font:400 clamp(20px,2.6vw,27px)/1.42 "Libertinus Serif",Georgia,serif;margin:0;text-wrap:pretty}
+#gap{color:var(--hot);font-weight:600;border-bottom:3px solid var(--hot);padding:0 2px}
+#gap.hidden{display:inline-block;width:4.2em;height:1em;vertical-align:-.12em}
+form{display:flex;gap:8px;margin-top:14px}
+input{flex:1;font:inherit;height:46px;padding:0 12px;border:2px solid var(--ink);border-radius:6px;background:var(--bg);color:var(--ink)}
+button{font:600 16px "Source Sans 3",system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:6px;border:0;background:none;color:var(--link);cursor:pointer}
+button.main{background:var(--link);color:var(--bg)}
+:is(button,input,a,summary,circle):focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+button:disabled{opacity:.5}
+#say{min-height:24px;margin:8px 0 0}
+#aids{display:flex;margin-left:-16px}
+#end{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+#end a{font:600 24px/1.2 "Libertinus Serif",Georgia,serif;color:var(--link)}
+#end p{margin:4px 0 12px}
+#map{display:block;width:100%;aspect-ratio:1;max-height:88vh;background:var(--sea);border-radius:10px;touch-action:manipulation}
+#map text{font-family:"Source Sans 3",system-ui,sans-serif;fill:#fff;paint-order:stroke;stroke:#14256b;stroke-width:3px;stroke-linejoin:round;pointer-events:none}
+#map .scale{stroke:none;fill:#fff}
+#map circle.dot{cursor:pointer}
+#key{color:var(--soft);font-size:15px;margin:8px 0 0}
+ol{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:minmax(0,1fr) 3.2em 7.4em;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+li span:nth-child(n+2){text-align:right;color:var(--soft)}
+li.last{font-weight:600}li.last span{color:var(--hot)!important}
+details{border-top:1px solid var(--line);padding-top:6px}
+summary{min-height:44px;display:flex;align-items:center;font-weight:600;color:var(--link);cursor:pointer}
+details p{max-width:66ch;margin:0 0 12px}
+[hidden]{display:none!important}
+@media(min-width:680px){main{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);column-gap:32px;grid-template-rows:auto auto 1fr}
+header,details{grid-column:1/-1}#mapbox{grid-column:2;grid-row:2/4}#list{grid-column:1}h1{font-size:34px}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>GuessWords</h1><button id="next" type="button">New page</button></header>
+<section id="play" aria-label="The sentence">
+<p id="sentence">Loading the words</p>
+<form id="guessform"><input id="guess" aria-label="Your guess, a word or phrase" placeholder="Guess the hidden word" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" disabled><button class="main" id="go" disabled>Guess</button></form>
+<p id="say" role="status"></p>
+<div id="aids"><button id="hint" type="button" disabled>Hint</button><button id="show" type="button" disabled>Show the answer</button></div>
+<div id="end" hidden><p>From the Wikipedia page</p><a id="page" target="_blank" rel="noopener"></a><p id="after"></p></div>
+</section>
+<section id="mapbox" aria-label="Map of guesses">
+<svg id="map" viewBox="0 0 400 400" role="img" aria-label="Guesses placed around the hidden word by distance in meaning"></svg>
+<p id="key">Closer to the middle means closer in meaning. The distance is real; the direction is only a rough grouping.</p>
+</section>
+<section id="list" aria-label="Your guesses"><ol id="rows"></ol></section>
+<details><summary>How the distances work</summary>
+<p>Each word is described by the words found within five places of it, counted over about 80 million words of Wikipedia. Those counts are condensed into 128 numbers per word, which act like a direction. The distance between two words is the angle between their directions. No language model is involved.</p>
+<p>At 0° two words are used in the same way. At 90° they have nothing in common, which is where a typical pair of words sits. Even close relatives are often 30° to 50° apart, so the middle of the map is usually empty. The dashed ring shows how near the closest other word gets.</p>
+<p>The rank counts every other word and phrase the game knows, 24,000 in all. 1st means nothing is closer.</p>
+<p>Expect some oddities. Opposites land close together, because “hot” and “cold” turn up in the same sentences. A word with two meanings gets a single place, pulled towards the use Wikipedia favours: “field” sits with sports. Phrases the game doesn’t know are placed at the average of their words.</p>
+<p>Sentences are from Wikipedia, by its contributors, under <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA</a>, through the WikiText-103 collection. One word in each is hidden. The live page may have changed since.</p>
+</details>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id);
+const DIMENSIONS = 128, CENTRE = 200, EDGE = 192, MAX_ANGLE = 105, SAVE_KEY = 'guess-words-1';
+const radiusOf = angle => Math.min(angle, MAX_ANGLE) / MAX_ANGLE * EDGE;
+let words = [], ids = new Map(), vectors, rounds = [];
+let round, answer, centre, toCentre, axes;
+let state = {title: '', guesses: [], done: '', seen: []};
+let picked = '';
+
+/* ---- vectors ---- */
+
+// vectors have length 1, so this sum is the cosine of the angle between them
+const dot = (a, b) => { let sum = 0; for (let i = 0; i < DIMENSIONS; i++) sum += a[i] * b[i]; return sum };
+const vectorAt = id => vectors.subarray(id * DIMENSIONS, (id + 1) * DIMENSIONS);
+const normalise = v => { const length = Math.sqrt(dot(v, v)) || 1; for (let i = 0; i < DIMENSIONS; i++) v[i] /= length; return v };
+const toAngle = cosine => Math.acos(Math.max(-1, Math.min(1, cosine))) * 180 / Math.PI;
+
+function vectorOf(text) {
+  if (ids.has(text)) return vectorAt(ids.get(text));
+  const parts = text.split(' ').map(word => ids.get(word));
+  if (parts.length < 2 || parts.includes(undefined)) return null;
+  const sum = new Float32Array(DIMENSIONS);
+  for (const id of parts) vectorAt(id).forEach((x, i) => sum[i] += x);
+  return normalise(sum);
+}
+
+// what is left of a vector once the part pointing at the centre word is removed
+function sideways(v, mean) {
+  const c = vectorAt(centre), along = dot(v, c), out = new Float32Array(DIMENSIONS);
+  for (let i = 0; i < DIMENSIONS; i++) out[i] = v[i] - along * c[i];
+  normalise(out);
+  if (mean) for (let i = 0; i < DIMENSIONS; i++) out[i] -= mean[i];
+  return out;
+}
+
+function setCentre(id) {
+  centre = id;
+  const c = vectorAt(id);
+  toCentre = new Float32Array(words.length);
+  for (let i = 0; i < words.length; i++) toCentre[i] = dot(vectorAt(i), c);
+  const order = [...words.keys()].filter(i => i !== id).sort((a, b) => toCentre[b] - toCentre[a]);
+  // the two directions in which the 300 nearest words differ most become left-right and up-down
+  const near = order.slice(0, 300), mean = new Float32Array(DIMENSIONS);
+  for (const i of near) sideways(vectorAt(i)).forEach((x, k) => mean[k] += x / near.length);
+  const rows = near.map(i => sideways(vectorAt(i), mean));
+  const found = [];
+  for (let axis = 0; axis < 2; axis++) {
+    let v = normalise(Float32Array.from({length: DIMENSIONS}, (_, i) => Math.sin(i * (axis + 1) + 1)));
+    for (let step = 0; step < 30; step++) {
+      const next = new Float32Array(DIMENSIONS);
+      for (const row of rows) { const w = dot(row, v); for (let i = 0; i < DIMENSIONS; i++) next[i] += w * row[i] }
+      for (const other of found) { const w = dot(next, other); for (let i = 0; i < DIMENSIONS; i++) next[i] -= w * other[i] }
+      v = normalise(next);
+    }
+    found.push(v);
+  }
+  axes = {mean, x: found[0], y: found[1], order};
+}
+
+function place(text) {
+  const v = vectorOf(text), cosine = dot(v, vectorAt(centre)), angle = toAngle(cosine);
+  const side = sideways(v, axes.mean), turn = Math.atan2(dot(side, axes.y), dot(side, axes.x));
+  const self = ids.get(text);
+  let rank = 1;
+  for (let i = 0; i < words.length; i++) if (i !== centre && i !== self && toCentre[i] > cosine) rank++;
+  const r = self === centre ? 0 : radiusOf(angle);
+  return {text, angle, rank, x: CENTRE + r * Math.cos(turn), y: CENTRE + r * Math.sin(turn)};
+}
+
+/* ---- drawing ---- */
+
+const ordinal = n => n.toLocaleString('en') + (['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
+const svg = (tag, attributes, text) => {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const name in attributes) node.setAttribute(name, attributes[name]);
+  if (text) node.textContent = text;
+  return node;
+};
+
+function draw() {
+  const map = $('map'), taken = [], done = !!state.done, centreText = words[centre];
+  const last = state.guesses.at(-1)?.text;
+  map.replaceChildren(
+    svg('circle', {cx: 200, cy: 200, r: radiusOf(90), style: 'fill:var(--ring1)'}),
+    svg('circle', {cx: 200, cy: 200, r: radiusOf(60), style: 'fill:var(--ring2)'}),
+    svg('circle', {cx: 200, cy: 200, r: radiusOf(toAngle(toCentre[axes.order[0]])), fill: 'none', stroke: '#fff', 'stroke-width': 1.5, 'stroke-dasharray': '4 5'}));
+  for (const [angle, note] of [[60, '60°'], [90, '90° unrelated']]) {
+    map.append(svg('text', {class: 'scale', x: 200, y: 200 + radiusOf(angle) - 5, 'text-anchor': 'middle', 'font-size': 12}, note));
+    taken.push([155, 200 + radiusOf(angle) - 17, 245, 200 + radiusOf(angle)]);
+  }
+  const guesses = state.guesses.map(g => ({...place(g.text), kind: g.hint ? 'hint' : 'guess'}));
+  const shown = new Set([centreText, ...guesses.map(p => p.text)]);
+  const near = done ? axes.order.slice(0, 14).filter(i => !shown.has(words[i])).map(i => ({...place(words[i]), kind: 'near'})) : [];
+  const points = [...near, ...guesses].filter(p => p.text !== centreText);
+  for (const p of points) {
+    const isLast = p.text === last, dotNode = svg('circle', {class: 'dot', cx: p.x, cy: p.y, r: isLast ? 7 : 5, tabindex: 0,
+      fill: p.kind === 'near' ? '#ffd9cf' : '#fff', stroke: isLast ? '#e8482a' : '#14256b', 'stroke-width': isLast ? 4 : 1.5});
+    dotNode.append(svg('title', {}, p.text));
+    const pick = () => tap(p.text);
+    dotNode.addEventListener('click', pick);
+    dotNode.addEventListener('keydown', e => { if (e.key === 'Enter') pick() });
+    map.append(dotNode);
+    taken.push([p.x - 6, p.y - 6, p.x + 6, p.y + 6]);
+  }
+  map.append(svg('circle', {cx: 200, cy: 200, r: 11, fill: '#e8482a', stroke: '#fff', 'stroke-width': 3}));
+  const middle = done ? centreText : '?';
+  map.append(svg('text', {x: 200, y: done ? 230 : 205.5, 'text-anchor': 'middle', 'font-size': done ? 18 : 16, 'font-weight': 600, style: done ? '' : 'stroke:none'}, middle));
+  const half = done ? middle.length * 5 + 4 : 14;
+  taken.push([200 - half, 186, 200 + half, done ? 236 : 214]);
+  // label the tapped word, the latest guess, then the closest, wherever a label fits
+  const priority = p => p.text === picked ? -2 : p.text === last ? -1 : p.rank;
+  for (const p of points.sort((a, b) => priority(a) - priority(b))) {
+    const width = p.text.length * 6.9 + 4, must = priority(p) < 0;
+    const spots = [[p.x + 10, p.y + 5], [p.x - 10 - width, p.y + 5], [p.x - width / 2, p.y - 11], [p.x - width / 2, p.y + 21]]
+      .map(([x, y]) => [Math.max(3, Math.min(397 - width, x)), y]);
+    const free = ([x, y]) => y > 13 && y < 396 && !taken.some(b => x < b[2] && x + width > b[0] && y - 12 < b[3] && y + 3 > b[1]);
+    const spot = spots.find(free) || (must && spots[0]);
+    if (!spot) continue;
+    taken.push([spot[0], spot[1] - 12, spot[0] + width, spot[1] + 3]);
+    map.append(svg('text', {x: spot[0], y: spot[1], 'font-size': 14, 'font-weight': must ? 600 : 400}, p.text));
+  }
+  $('rows').replaceChildren(...guesses.sort((a, b) => a.angle - b.angle).map(p => {
+    const row = document.createElement('li');
+    if (p.text === last) row.className = 'last';
+    for (const cell of [p.text + (p.kind === 'hint' ? ' (hint)' : ''), Math.round(p.text === centreText ? 0 : p.angle) + '°', p.text === centreText ? 'the word' : ordinal(p.rank) + ' closest']) {
+      const span = document.createElement('span');
+      span.textContent = cell;
+      row.append(span);
+    }
+    return row;
+  }));
+}
+
+function render() {
+  const done = !!state.done, gap = document.createElement('span');
+  gap.id = 'gap';
+  if (done) gap.textContent = round[2]; else { gap.className = 'hidden'; gap.setAttribute('role', 'img'); gap.setAttribute('aria-label', 'hidden word') }
+  $('sentence').replaceChildren(round[1] + (/[([$£"]$/.test(round[1]) || !round[1] ? '' : ' '), gap, (/^[,.;:?!)\]'"%]/.test(round[3]) ? '' : ' ') + round[3]);
+  $('aids').hidden = done;
+  $('end').hidden = !done;
+  $('page').textContent = done ? round[0] : '';
+  if (done) $('page').href = 'https://en.wikipedia.org/wiki/' + encodeURIComponent(round[0].replaceAll(' ', '_')); else $('page').removeAttribute('href');
+  $('after').textContent = 'The pink dots are its nearest words. Tap any dot to put that word in the middle, or type one to place it.';
+  $('guess').placeholder = done ? 'Place another word or phrase' : 'Guess the hidden word';
+  $('go').textContent = done ? 'Place' : 'Guess';
+  $('next').textContent = 'New page';
+  $('next').className = done ? 'main' : '';
+  draw();
+}
+
+/* ---- playing ---- */
+
+const save = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)) } catch {} };
+const say = text => $('say').textContent = text;
+const stem = word => word.replace(/ies$/, 'y').replace(/(ch|sh|x|ss)es$/, '$1').replace(/([^s])s$/, '$1');
+
+function start(chosen) {
+  round = chosen;
+  answer = ids.get(round[2]);
+  picked = '';
+  setCentre(answer);
+  render();
+}
+
+function newRound() {
+  let pool = rounds.filter(r => !state.seen.includes(r[0]));
+  if (!pool.length) { pool = rounds.filter(r => r[0] !== state.title); state.seen = [] }
+  const chosen = pool[Math.floor(Math.random() * pool.length)];
+  state = {title: chosen[0], guesses: [], done: '', seen: [...state.seen, chosen[0]]};
+  save(); start(chosen); say('');
+}
+
+function finish(how) { state.done = how; save(); render() }
+
+function guess(raw) {
+  const text = raw.toLowerCase().replace(/[’]/g, "'").replace(/[^\p{L}' ]/gu, ' ').replace(/\s+/g, ' ').trim();
+  if (!text) return;
+  if (!vectorOf(text)) { say(`“${text}” isn’t in the game’s 24,000 words. Try another.`); return }
+  $('guess').value = '';
+  const known = state.guesses.some(g => g.text === text);
+  state.guesses = [...state.guesses.filter(g => g.text !== text), {text}];
+  picked = '';
+  if (!state.done && stem(text) === stem(round[2])) {
+    const hints = state.guesses.filter(g => g.hint).length, tries = state.guesses.length - hints;
+    say(`${text === round[2] ? 'That’s it' : `Close enough, it’s “${round[2]}”`}, in ${tries} ${tries === 1 ? 'guess' : 'guesses'}${hints ? ` and ${hints} ${hints === 1 ? 'hint' : 'hints'}` : ''}.`);
+    $('guess').blur();
+    finish('found');
+    return;
+  }
+  save(); draw();
+  const p = place(text), average = !ids.has(text);
+  say(p.text === words[centre] ? `“${text}” is in the middle.` : `“${text}” is ${Math.round(p.angle)}° away, ${ordinal(p.rank)} closest${known ? ' (placed already)' : ''}${average ? ', using the average of its words' : ''}.`);
+}
+
+function hint() {
+  // a word about twice as close as the best so far, skipping other forms of the answer
+  const best = Math.min(400, ...state.guesses.map(g => place(g.text).rank)), used = new Set(state.guesses.map(g => g.text));
+  const usable = i => !used.has(words[i]) && !words[i].includes(' ') && words[i].slice(0, 4) !== round[2].slice(0, 4);
+  const from = Math.max(0, Math.floor(best / 2) - 1), order = axes.order;
+  const id = order.slice(from).find(usable);
+  state.guesses.push({text: words[id], hint: true});
+  picked = ''; save(); draw();
+  say(`Hint: “${words[id]}” is ${ordinal(place(words[id]).rank)} closest.`);
+}
+
+function tap(text) {
+  if (state.done && ids.has(text)) {
+    setCentre(ids.get(text)); picked = ''; draw();
+    say(`“${text}” is now in the middle.`);
+  } else {
+    picked = text; draw();
+    const p = place(text); say(`“${text}” is ${Math.round(p.angle)}° away, ${ordinal(p.rank)} closest.`);
+  }
+}
+
+$('guessform').addEventListener('submit', e => { e.preventDefault(); if (vectors) guess($('guess').value) });
+$('next').addEventListener('click', () => { if (vectors) newRound() });
+$('hint').addEventListener('click', hint);
+$('show').addEventListener('click', () => { say(`It was “${round[2]}”.`); finish('shown') });
+
+/* ---- loading ---- */
+
+async function load(path, onBytes) {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error(path);
+  if (!response.body) return response.json();
+  const reader = response.body.getReader(), decoder = new TextDecoder();
+  let text = '', size = 0;
+  for (;;) {
+    const {done, value} = await reader.read();
+    if (done) return JSON.parse(text + decoder.decode());
+    size += value.length;
+    text += decoder.decode(value, {stream: true});
+    onBytes?.(size);
+  }
+}
+
+async function boot() {
+  try {
+    const [records, loadedRounds] = await Promise.all([
+      load('words.json', size => $('sentence').textContent = `Loading the words, ${(size / 1e6).toFixed(1)} of 4.6 MB`),
+      load('rounds.json')]);
+    const all = new Float32Array(records.length * DIMENSIONS);
+    records.forEach(([word, packed], id) => {
+      words.push(word); ids.set(word, id);
+      const bytes = atob(packed), v = all.subarray(id * DIMENSIONS, (id + 1) * DIMENSIONS);
+      for (let i = 0; i < DIMENSIONS; i++) v[i] = bytes.charCodeAt(i) << 24 >> 24;
+      normalise(v);
+    });
+    vectors = all;
+    rounds = loadedRounds.filter(r => ids.has(r[2]));
+  } catch {
+    $('sentence').textContent = 'The words didn’t load. Check your connection and reload the page.';
+    return;
+  }
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(SAVE_KEY)) } catch {}
+  for (const id of ['guess', 'go', 'hint', 'show']) $(id).disabled = false;
+  const current = saved && rounds.find(r => r[0] === saved.title);
+  if (current) {
+    state = {...state, ...saved, guesses: saved.guesses.filter(g => vectorOf(g.text))};
+    start(current);
+  } else newRound();
+}
+boot();
+}
+</script>
+</body>
+</html>
