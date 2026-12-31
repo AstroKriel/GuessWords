@@ -1,0 +1,45 @@
+[project]
+name = "guess-words"
+version = "0.1.0"
+description = "Word vectors built from counts, and a guessing game that maps them."
+readme = "README.md"
+authors = [{ name = "Neco Kriel" }]
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2.4.6",
+    "scipy>=1.17.1",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build]
+sources = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["utests"]
+
+[tool.basedpyright]
+include = ["src", "scripts", "utests"]
+extraPaths = ["src"]
+
+## --- rules to enforce
+reportMissingImports = true
+reportMissingTypeStubs = false  # `scipy` ships no stubs
+
+## --- rules to suppress
+reportAny = "none"  # `json` and `numpy` return `Any`
+reportUnknownMemberType = "none"  # cascade from untyped `scipy`
+reportUnknownVariableType = "none"  # cascade from untyped `scipy`
+reportUnknownArgumentType = "none"  # cascade from untyped `scipy`
+reportUnusedCallResult = "none"  # `write_text` and `unittest.main` are called for their side effects
+reportImplicitOverride = "none"  # `typing.override` needs Python 3.12; this supports 3.11
+reportUninitializedInstanceVariable = "none"  # false positive: test attributes are set in `setUp`
+
+[dependency-groups]
+dev = [
+    "basedpyright>=1.40.3",
+    "pytest>=9.2.0",
+]
